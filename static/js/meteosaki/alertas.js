@@ -22,7 +22,17 @@ const HORIZON_LABEL = {
 async function loadAlerts() {
     const res = await fetch(`${GOES_PATHS.ALERTS_JSON}?t=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    alertsData = await res.json();
+    const buf = await res.arrayBuffer();
+
+    const key = state.keys?.alertas;
+    if (key) {
+        const iv = new Uint8Array(buf, 0, 12);
+        const ciphertext = new Uint8Array(buf, 12);
+        const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+        alertsData = JSON.parse(new TextDecoder().decode(plain));
+    } else {
+        alertsData = JSON.parse(new TextDecoder().decode(buf));
+    }
     return alertsData;
 }
 

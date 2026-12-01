@@ -55,6 +55,14 @@ async function obtenerDatosUsuarioPermitido(email) {
     return snap.exists() ? snap.data() : null;
 }
 
+async function importAesKey(b64) {
+    if (!b64) return null;
+    const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    return crypto.subtle.importKey(
+        "raw", raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
+    );
+}
+
 export function initAuth() {
     // 1. Escuchador del estado de autenticación
     onAuthStateChanged(auth, async (user) => {
@@ -87,11 +95,25 @@ export function initAuth() {
                     throw new Error("El formato de fecha_disponible en Firestore es incorrecto. Debe incluir hora (%Y%m%d%H).");
                 }
 
-                // Importar llave criptográfica AES-GCM
-                const rawKey = Uint8Array.from(atob(data.llave_aes), c => c.charCodeAt(0));
-                state.cryptoKey = await crypto.subtle.importKey(
-                    "raw", rawKey, { name: "AES-GCM", length: 256 }, true, ["decrypt"]
-                );
+                // Importar llaves criptográficas AES-GCM de todos los productos
+                const [kModel, kGoes, kAlertas, kReporte] = await Promise.all([
+                    importAesKey(data.llave_aes),
+                    importAesKey(data.llave_goes),
+                    importAesKey(data.llave_alertas),
+                    importAesKey(data.llave_reporte),
+                ]);
+
+                if (!kModel) {
+                    throw new Error("Falta llave_aes en metadatos_modelo/estado_actual.");
+                }
+
+                state.cryptoKey = kModel; // Compatibilidad con datos.js
+                state.keys = {
+                    model: kModel,
+                    goes: kGoes,
+                    alertas: kAlertas,
+                    reporte: kReporte,
+                };
 
                 // --- Lógica de Nombre, Foto y Role ---
                 const isGoogle = user.providerData.some(p => p.providerId === 'google.com');

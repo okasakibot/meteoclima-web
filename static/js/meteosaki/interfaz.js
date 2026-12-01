@@ -532,9 +532,8 @@ export function initUI() {
 
         // 1. Clasificación de Variables
         const variablesSoloSuperficie = ['t2m', 'tp', 'msl'];
-        // Ahora clasificamos las mixtas y las puramente 3D por separado para mayor claridad
-        const variablesMixtas = ['none', 'w', 'r', 'q', 'conv_q', 'adv_q', 'adv_t'];
-        const variablesSoloNiveles = ['vo', 'd'];
+        const variablesMixtas = ['none', 'w', 'r', 'q'];
+        const variablesSoloNiveles = ['vo', 'd', 'conv_q', 'adv_q', 'adv_t'];
 
         if(levelSelect && optgroupLevels && optgroupSfc) {
             // Guardamos el nivel actual para saber de dónde venimos
@@ -823,7 +822,7 @@ export function initUI() {
     });
 
     // Inicializar Centro de Alertas
-        initAlertsUI();    
+        initAlertsUI();
 }
 
 // ==========================================

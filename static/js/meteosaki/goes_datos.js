@@ -1,8 +1,32 @@
 import * as zarr from "https://esm.sh/zarrita";
-import { GOES_SETTINGS as SETTINGS } from "./config.js";
+import { state, GOES_SETTINGS as SETTINGS } from "./config.js";
 
 const sliceCache = new Map();
 const inFlight = new Map();
+
+async function decryptBuffer(buffer, key) {
+  if (!key) return new Uint8Array(buffer);
+  const iv = new Uint8Array(buffer, 0, 12);
+  const ciphertext = new Uint8Array(buffer, 12);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  return new Uint8Array(plain);
+}
+
+class EncryptedFetchStore {
+  constructor(baseUrl, getKey) {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.getKey = getKey;
+  }
+
+  async get(key) {
+    const cleanKey = String(key).replace(/^\/+/, "");
+    const res = await fetch(`${this.baseUrl}/${cleanKey}`);
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`HTTP ${res.status} en ${cleanKey}`);
+    const buf = await res.arrayBuffer();
+    return decryptBuffer(buf, this.getKey());
+  }
+}
 
 function decodeZarrTimes(timeArr, units) {
   const m = /([a-z]+)\s+since\s+(.+)/i.exec(units || "seconds since 1970-01-01 00:00:00");
@@ -19,7 +43,7 @@ function decodeZarrTimes(timeArr, units) {
 }
 
 export async function openZarrMeta(url, id) {
-  const store = new zarr.FetchStore(url);
+  const store = new EncryptedFetchStore(url, () => state.keys?.goes);
   const root = await zarr.open.v3(store, { kind: "group" });
 
   const [latArr, lonArr, timeArr] = await Promise.all([
@@ -61,7 +85,10 @@ export async function openZarrMeta(url, id) {
 export async function loadGlmJson(url) {
   try {
     const res = await fetch(`${url}?t=${Date.now()}`);
-    return res.ok ? await res.json() : {};
+    if (!res.ok) return {};
+    const buf = await res.arrayBuffer();
+    const bytes = await decryptBuffer(buf, state.keys?.goes);
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch (e) {
     console.warn("No se pudo cargar GLM JSON:", e);
     return {};

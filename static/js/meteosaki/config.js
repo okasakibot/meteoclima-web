@@ -57,14 +57,10 @@ export const escalas = {
     'conv_q': { min: -8, max: 8, unit: ' (g/kg)/3h', name: 'Conv. de Humedad', repo: 'data2' },
     'adv_q': { min: -8, max: 8, unit: ' (g/kg)/3h', name: 'Adv. de Humedad', repo: 'data2' },
     'adv_t': { min: -8, max: 8, unit: ' °C/3h', name: 'Adv. de Temperatura', repo: 'data2' },
-    'conv_q2m': { min: -8, max: 8, unit: ' (g/kg)/3h', name: 'Conv. HR (Sup)', repo: 'data2' },
-    'adv_q2m': { min: -8, max: 8, unit: ' (g/kg)/3h', name: 'Adv. HR (Sup)', repo: 'data2' },
-    'adv_t2m': { min: -8, max: 8, unit: ' °C/3h', name: 'Adv. Temp (Sup)', repo: 'data2' }
 };
 
 export const traductorSuperficie = {
-    'r': 'r2m', 'q': 'q2m', 'u': 'u10', 'v': 'v10',
-    'conv_q': 'conv_q2m', 'adv_q': 'adv_q2m', 'adv_t': 'adv_t2m'
+    'r': 'r2m', 'q': 'q2m', 'u': 'u10', 'v': 'v10'
 };
 
 // ==========================================
