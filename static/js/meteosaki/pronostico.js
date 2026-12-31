@@ -4,17 +4,20 @@ import { state, auth, db } from './config.js';
 import { map } from './mapa.js';
 
 let isForecastMode = false;
-let drawMode = 'points'; // 'points' | 'freehand'
+let drawMode = 'points'; // 'points' | 'freehand' | 'edit'
 let drawLayerGroup = null;
+let editLayerGroup = null;
 let tempLine = null;
 let tempMarkers = [];
 let rawPoints = [];
 let isDrawingFreehand = false;
 
-// Lista de polígonos de la sesión actual
-// Cada item: { id, label, category, color, opacity, visible, model, variable, level, timeTag, latlngs: [[lat,lon], ...] }
+// Estado principal y pilas de Deshacer / Rehacer
 let polygons = [];
-let polyLayers = new Map();
+let historyPast = [];
+let historyFuture = [];
+const MAX_HISTORY = 30;
+let editingPolyId = null;
 
 const CATEGORY_PRESETS = {
     conv_q: { label: 'Convergencia Hum. (Bajos)', color: '#22c55e' },
@@ -24,11 +27,49 @@ const CATEGORY_PRESETS = {
     otro:   { label: 'Patrón / Anomalía', color: '#facc15' },
 };
 
-// Cursor SVG de lápiz para el modo Pronosticar
 const PENCIL_CURSOR = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path fill='%23facc15' stroke='%230f172a' stroke-width='1.5' d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/></svg>") 2 22, crosshair`;
 
 // ==========================================
-// 1. SIMPLIFICACIÓN Y SUAVIZADO CATMULL-ROM
+// 1. HISTORIAL (DESHACER / REHACER)
+// ==========================================
+function clonePolygons(arr) {
+    return JSON.parse(JSON.stringify(arr));
+}
+
+function pushHistory() {
+    historyPast.push(clonePolygons(polygons));
+    if (historyPast.length > MAX_HISTORY) historyPast.shift();
+    historyFuture = [];
+    updateHistoryButtons();
+}
+
+function undo() {
+    if (!historyPast.length) return;
+    historyFuture.push(clonePolygons(polygons));
+    polygons = historyPast.pop();
+    if (editingPolyId && !polygons.some((p) => p.id === editingPolyId)) editingPolyId = null;
+    renderAllPolygons();
+    updateHistoryButtons();
+}
+
+function redo() {
+    if (!historyFuture.length) return;
+    historyPast.push(clonePolygons(polygons));
+    polygons = historyFuture.pop();
+    if (editingPolyId && !polygons.some((p) => p.id === editingPolyId)) editingPolyId = null;
+    renderAllPolygons();
+    updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+    const btnUndo = document.getElementById('fcst-undo');
+    const btnRedo = document.getElementById('fcst-redo');
+    if (btnUndo) btnUndo.disabled = historyPast.length === 0;
+    if (btnRedo) btnRedo.disabled = historyFuture.length === 0;
+}
+
+// ==========================================
+// 2. SIMPLIFICACIÓN Y SUAVIZADO CATMULL-ROM
 // ==========================================
 function perpDist(pt, a, b) {
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -85,13 +126,11 @@ function smoothClosedCatmullRom(latlngs, segmentsPerEdge = 8) {
 }
 
 // ==========================================
-// 2. RENDERIZADO DE POLÍGONOS Y PANEL
+// 3. RENDERIZADO DE POLÍGONOS Y NODOS EDITABLES
 // ==========================================
-function ensureLayerGroup() {
-    if (!drawLayerGroup) {
-        drawLayerGroup = L.layerGroup().addTo(map);
-    }
-    return drawLayerGroup;
+function ensureLayerGroups() {
+    if (!drawLayerGroup) drawLayerGroup = L.layerGroup().addTo(map);
+    if (!editLayerGroup) editLayerGroup = L.layerGroup().addTo(map);
 }
 
 function clearTempDrawing() {
@@ -102,29 +141,70 @@ function clearTempDrawing() {
     isDrawingFreehand = false;
 }
 
-function renderAllPolygons() {
-    const group = ensureLayerGroup();
-    group.clearLayers();
-    polyLayers.clear();
+function renderEditHandles() {
+    ensureLayerGroups();
+    editLayerGroup.clearLayers();
+    if (!isForecastMode || drawMode !== 'edit' || !editingPolyId) return;
+
+    const poly = polygons.find((p) => p.id === editingPolyId);
+    if (!poly || !poly.controlPoints) return;
+
+    poly.controlPoints.forEach((pt, idx) => {
+        const icon = L.divIcon({
+            className: 'fcst-handle',
+            html: `<div style="width:12px;height:12px;border-radius:50%;background:#facc15;border:2px solid #0f172a;cursor:grab;"></div>`,
+            iconSize: [12, 12],
+            iconAnchor: [6, 6],
+        });
+        const handle = L.marker(pt, { icon, draggable: true, pane: 'forecastPane' });
+
+        handle.on('dragstart', () => pushHistory());
+        handle.on('drag', (e) => {
+            const ll = e.target.getLatLng();
+            poly.controlPoints[idx] = [Number(ll.lat.toFixed(4)), Number(ll.lng.toFixed(4))];
+            poly.latlngs = smoothClosedCatmullRom(poly.controlPoints, 8);
+            renderPolygonsOnly();
+        });
+        handle.on('dragend', () => renderAllPolygons());
+
+        handle.addTo(editLayerGroup);
+    });
+}
+
+function renderPolygonsOnly() {
+    ensureLayerGroups();
+    drawLayerGroup.clearLayers();
 
     for (const p of polygons) {
         if (!p.visible) continue;
+        const isEditing = drawMode === 'edit' && p.id === editingPolyId;
         const layer = L.polygon(p.latlngs, {
             pane: 'forecastPane',
-            color: p.color,
-            weight: p.category === 'pp' ? 2.6 : 1.8,
+            color: isEditing ? '#facc15' : p.color,
+            weight: isEditing ? 3 : (p.category === 'pp' ? 2.6 : 1.8),
             fillColor: p.color,
             fillOpacity: p.opacity ?? 0.25,
-            dashArray: p.category === 'pp' ? null : '5,4',
+            dashArray: p.category === 'pp' || isEditing ? null : '5,4',
+        });
+
+        layer.on('click', () => {
+            if (isForecastMode && drawMode === 'edit') {
+                editingPolyId = p.id;
+                renderAllPolygons();
+            }
         });
 
         layer.bindTooltip(
             `<b>${p.label}</b><br><span style="font-size:10px;">${p.model.toUpperCase()} | ${p.variable} | ${p.level} | ${p.timeTag}</span>`,
             { sticky: true }
         );
-        layer.addTo(group);
-        polyLayers.set(p.id, layer);
+        layer.addTo(drawLayerGroup);
     }
+}
+
+function renderAllPolygons() {
+    renderPolygonsOnly();
+    renderEditHandles();
     renderPolygonListUI();
 }
 
@@ -134,12 +214,14 @@ function finalizePolygon(pointsLatLng) {
         return;
     }
 
+    pushHistory();
     const catSel = document.getElementById('fcst-category')?.value || 'conv_q';
     const preset = CATEGORY_PRESETS[catSel] || CATEGORY_PRESETS.otro;
     const customLabel = document.getElementById('fcst-label')?.value.trim();
     const color = document.getElementById('fcst-color')?.value || preset.color;
 
-    const smoothed = smoothClosedCatmullRom(pointsLatLng, 8);
+    const controlPoints = pointsLatLng.map(([lat, lng]) => [Number(lat.toFixed(4)), Number(lng.toFixed(4))]);
+    const smoothed = smoothClosedCatmullRom(controlPoints, 8);
     const model = document.getElementById('model-select')?.value || state.activeModel || 'ecmwf';
     const variable = document.getElementById('var-select')?.value || 'none';
     const levelEl = document.getElementById('level-select');
@@ -157,6 +239,7 @@ function finalizePolygon(pointsLatLng) {
         variable,
         level,
         timeTag,
+        controlPoints,
         latlngs: smoothed,
     });
 
@@ -165,12 +248,11 @@ function finalizePolygon(pointsLatLng) {
 }
 
 // ==========================================
-// 3. EVENTOS DE DIBUJO (PUNTOS Y MANO ALZADA)
+// 4. EVENTOS DE DIBUJO (PUNTOS Y MANO ALZADA)
 // ==========================================
 function onMapClick(e) {
     if (!isForecastMode || drawMode !== 'points') return;
 
-    // Si ya hay >= 3 puntos y hace clic cerca del primero, cerrar polígono
     if (rawPoints.length >= 3) {
         const firstPx = map.latLngToContainerPoint(rawPoints[0]);
         const curPx = map.latLngToContainerPoint(e.latlng);
@@ -209,16 +291,14 @@ function onPointerDown(e) {
     isDrawingFreehand = true;
     rawPoints = [];
     map.dragging.disable();
-    const ll = map.mouseEventToLatLng(e);
-    rawPoints.push(ll);
+    rawPoints.push(map.mouseEventToLatLng(e));
     const color = document.getElementById('fcst-color')?.value || '#22c55e';
     tempLine = L.polyline(rawPoints, { color, weight: 2.2 }).addTo(map);
 }
 
 function onPointerMove(e) {
     if (!isForecastMode || drawMode !== 'freehand' || !isDrawingFreehand) return;
-    const ll = map.mouseEventToLatLng(e);
-    rawPoints.push(ll);
+    rawPoints.push(map.mouseEventToLatLng(e));
     tempLine?.setLatLngs(rawPoints);
 }
 
@@ -241,7 +321,7 @@ function onPointerUp() {
 }
 
 // ==========================================
-// 4. GUARDADO Y CARGA EN FIRESTORE (POR USUARIO)
+// 5. GUARDADO Y CARGA EN FIRESTORE
 // ==========================================
 function getUserDocRef() {
     const uid = auth.currentUser?.uid;
@@ -257,7 +337,6 @@ export async function saveForecastToCloud() {
         return;
     }
 
-    // Firestore no admite arrays anidados [[lat, lon]], serializamos como JSON string compacto
     const payload = {
         updated_utc: new Date().toISOString(),
         corrida_base: state.fechaActual || '',
@@ -271,7 +350,7 @@ export async function saveForecastToCloud() {
         if (statusEl) statusEl.innerText = `✅ Guardado en la nube (${sizeKb} KB)`;
     } catch (err) {
         console.error('Error guardando pronóstico:', err);
-        if (statusEl) statusEl.innerText = '❌ Error al guardar.';
+        if (statusEl) statusEl.innerText = '❌ Permisos insuficientes en Firestore.';
     }
 }
 
@@ -286,17 +365,50 @@ export async function loadForecastFromCloud() {
         const data = snap.data();
         if (data.polygons_json) {
             polygons = JSON.parse(data.polygons_json);
+            // Compatibilidad con polígonos guardados sin controlPoints
+            polygons.forEach((p) => {
+                if (!p.controlPoints && p.latlngs?.length) {
+                    p.controlPoints = p.latlngs.filter((_, i) => i % 8 === 0);
+                }
+            });
+            historyPast = [];
+            historyFuture = [];
             renderAllPolygons();
+            updateHistoryButtons();
             if (statusEl) statusEl.innerText = `📂 Cargados ${polygons.length} polígonos`;
         }
     } catch (err) {
         console.warn('No se pudieron cargar polígonos guardados:', err);
+        if (statusEl) statusEl.innerText = '⚠️ Sin permisos en Firestore (ver reglas).';
     }
 }
 
 // ==========================================
-// 5. UI Y ACTIVACIÓN DEL MODO PRONOSTICAR
+// 6. UI, MODOS Y ATAJOS DE TECLADO
 // ==========================================
+function setActiveToolButton(mode) {
+    drawMode = mode;
+    clearTempDrawing();
+    const ids = {
+        points: 'fcst-mode-points',
+        freehand: 'fcst-mode-freehand',
+        edit: 'fcst-mode-edit',
+    };
+    Object.entries(ids).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (k === mode) {
+            el.classList.add('bg-yellow-500', 'text-slate-900');
+            el.classList.remove('bg-slate-800', 'text-slate-200');
+        } else {
+            el.classList.remove('bg-yellow-500', 'text-slate-900');
+            el.classList.add('bg-slate-800', 'text-slate-200');
+        }
+    });
+    map.getContainer().style.cursor = mode === 'edit' ? 'default' : PENCIL_CURSOR;
+    renderAllPolygons();
+}
+
 function renderPolygonListUI() {
     const list = document.getElementById('fcst-poly-list');
     if (!list) return;
@@ -307,22 +419,31 @@ function renderPolygonListUI() {
 
     list.innerHTML = '';
     polygons.forEach((p, idx) => {
+        const isEditing = drawMode === 'edit' && p.id === editingPolyId;
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-1.5 bg-slate-800/90 px-2 py-1 rounded border border-slate-700 text-[10px]';
+        row.className = `flex items-center justify-between gap-1 px-2 py-1 rounded border text-[10px] ${
+            isEditing ? 'bg-slate-700 border-yellow-400' : 'bg-slate-800/90 border-slate-700'
+        }`;
         row.innerHTML = `
             <label class="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer">
                 <input type="checkbox" class="fcst-vis accent-emerald-500" ${p.visible ? 'checked' : ''}>
                 <span style="width:10px; height:10px; border-radius:2px; background:${p.color}; display:inline-block; flex-shrink:0;"></span>
                 <span class="truncate text-slate-100" title="${p.label} (${p.level} ${p.timeTag})">${p.label}</span>
             </label>
-            <span class="text-slate-400 shrink-0">${p.level}</span>
-            <button type="button" class="fcst-del text-red-400 hover:text-red-300 font-bold px-1" title="Eliminar">&times;</button>
+            <button type="button" class="fcst-edit text-yellow-300 hover:text-yellow-200 px-0.5" title="Editar vértices">✎</button>
+            <button type="button" class="fcst-del text-red-400 hover:text-red-300 font-bold px-0.5" title="Eliminar">&times;</button>
         `;
         row.querySelector('.fcst-vis')?.addEventListener('change', (e) => {
             polygons[idx].visible = e.target.checked;
             renderAllPolygons();
         });
+        row.querySelector('.fcst-edit')?.addEventListener('click', () => {
+            editingPolyId = p.id;
+            setActiveToolButton('edit');
+        });
         row.querySelector('.fcst-del')?.addEventListener('click', () => {
+            pushHistory();
+            if (editingPolyId === p.id) editingPolyId = null;
             polygons.splice(idx, 1);
             renderAllPolygons();
         });
@@ -334,7 +455,6 @@ function setForecastMode(active) {
     isForecastMode = active;
     const panel = document.getElementById('fcst-panel');
     const btn = document.getElementById('btn-forecast-mode');
-    const container = map.getContainer();
 
     panel?.classList.toggle('hidden', !active);
     if (btn) {
@@ -344,14 +464,17 @@ function setForecastMode(active) {
             : 'px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500';
     }
 
-    container.style.cursor = active ? PENCIL_CURSOR : '';
     if (active) {
         map.doubleClickZoom.disable();
+        setActiveToolButton(drawMode);
         loadForecastFromCloud();
     } else {
         clearTempDrawing();
+        editingPolyId = null;
+        if (editLayerGroup) editLayerGroup.clearLayers();
         map.dragging.enable();
         map.doubleClickZoom.enable();
+        map.getContainer().style.cursor = '';
     }
 }
 
@@ -364,25 +487,31 @@ export function initForecastDrawing() {
     container.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
 
-    document.getElementById('btn-forecast-mode')?.addEventListener('click', () => {
-        setForecastMode(!isForecastMode);
-    });
-    document.getElementById('fcst-close-panel')?.addEventListener('click', () => {
-        setForecastMode(false);
+    // Atajos de teclado: Ctrl+Z (Deshacer), Ctrl+Y (Rehacer), Escape (Cancelar trazo)
+    window.addEventListener('keydown', (e) => {
+        if (!isForecastMode) return;
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            if (e.shiftKey) redo();
+            else undo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+            e.preventDefault();
+            redo();
+        } else if (e.key === 'Escape') {
+            clearTempDrawing();
+        }
     });
 
-    document.getElementById('fcst-mode-points')?.addEventListener('click', () => {
-        drawMode = 'points';
-        clearTempDrawing();
-        document.getElementById('fcst-mode-points')?.classList.add('bg-yellow-500', 'text-slate-900');
-        document.getElementById('fcst-mode-freehand')?.classList.remove('bg-yellow-500', 'text-slate-900');
-    });
-    document.getElementById('fcst-mode-freehand')?.addEventListener('click', () => {
-        drawMode = 'freehand';
-        clearTempDrawing();
-        document.getElementById('fcst-mode-freehand')?.classList.add('bg-yellow-500', 'text-slate-900');
-        document.getElementById('fcst-mode-points')?.classList.remove('bg-yellow-500', 'text-slate-900');
-    });
+    document.getElementById('btn-forecast-mode')?.addEventListener('click', () => setForecastMode(!isForecastMode));
+    document.getElementById('fcst-close-panel')?.addEventListener('click', () => setForecastMode(false));
+
+    document.getElementById('fcst-mode-points')?.addEventListener('click', () => setActiveToolButton('points'));
+    document.getElementById('fcst-mode-freehand')?.addEventListener('click', () => setActiveToolButton('freehand'));
+    document.getElementById('fcst-mode-edit')?.addEventListener('click', () => setActiveToolButton('edit'));
+
+    document.getElementById('fcst-undo')?.addEventListener('click', undo);
+    document.getElementById('fcst-redo')?.addEventListener('click', redo);
 
     document.getElementById('fcst-category')?.addEventListener('change', (e) => {
         const preset = CATEGORY_PRESETS[e.target.value];
@@ -392,8 +521,13 @@ export function initForecastDrawing() {
 
     document.getElementById('fcst-save')?.addEventListener('click', saveForecastToCloud);
     document.getElementById('fcst-clear')?.addEventListener('click', () => {
+        if (!polygons.length) return;
+        pushHistory();
         clearTempDrawing();
+        editingPolyId = null;
         polygons = [];
         renderAllPolygons();
     });
+
+    updateHistoryButtons();
 }

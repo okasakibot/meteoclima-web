@@ -559,10 +559,16 @@
               <button id="fcst-close-panel" class="text-slate-400 hover:text-red-400 font-bold text-base leading-none">&times;</button>
           </div>
 
-          <div class="grid grid-cols-2 gap-1.5">
-              <button id="fcst-mode-points" class="py-1 rounded font-bold bg-yellow-500 text-slate-900 border border-slate-600">• Puntos</button>
-              <button id="fcst-mode-freehand" class="py-1 rounded font-bold bg-slate-800 text-slate-200 border border-slate-600">〰 Mano alzada</button>
-          </div>
+          <div class="grid grid-cols-3 gap-1">
+            <button id="fcst-mode-points" class="py-1 rounded font-bold bg-yellow-500 text-slate-900 border border-slate-600 text-[10px]">• Puntos</button>
+            <button id="fcst-mode-freehand" class="py-1 rounded font-bold bg-slate-800 text-slate-200 border border-slate-600 text-[10px]">〰 Alzada</button>
+            <button id="fcst-mode-edit" class="py-1 rounded font-bold bg-slate-800 text-slate-200 border border-slate-600 text-[10px]">✎ Editar</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1">
+            <button id="fcst-undo" class="py-1 rounded font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] disabled:opacity-40" disabled>↩ Deshacer</button>
+            <button id="fcst-redo" class="py-1 rounded font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[10px] disabled:opacity-40" disabled>↪ Rehacer</button>
+        </div>
 
           <div class="flex flex-col gap-1.5">
               <select id="fcst-category" class="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
@@ -586,7 +592,7 @@
           </div>
           <div id="fcst-status" class="text-[10px] text-slate-400 text-center"></div>
       </div>
-      
+
     <!-- Script de Lógica Principal Local -->
     <script type="module" src="../static/js/meteosaki/main.js"></script>
 </body>
