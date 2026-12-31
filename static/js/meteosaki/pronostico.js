@@ -405,7 +405,7 @@ function setActiveToolButton(mode) {
             el.classList.add('bg-slate-800', 'text-slate-200');
         }
     });
-    map.getContainer().style.cursor = mode === 'edit' ? 'default' : PENCIL_CURSOR;
+    map.getContainer().classList.toggle('fcst-pencil-cursor', mode !== 'edit');
     renderAllPolygons();
 }
 
@@ -474,7 +474,7 @@ function setForecastMode(active) {
         if (editLayerGroup) editLayerGroup.clearLayers();
         map.dragging.enable();
         map.doubleClickZoom.enable();
-        map.getContainer().style.cursor = '';
+        map.getContainer().classList.remove('fcst-pencil-cursor');
     }
 }
 
