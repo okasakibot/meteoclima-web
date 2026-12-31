@@ -180,18 +180,20 @@ function renderPolygonsOnly() {
         const isEditing = drawMode === 'edit' && p.id === editingPolyId;
         const layer = L.polygon(p.latlngs, {
             pane: 'forecastPane',
-            color: isEditing ? '#facc15' : p.color,
-            weight: isEditing ? 3 : (p.category === 'pp' ? 2.6 : 1.8),
+            //color: isEditing ? '#facc15' : p.color,
+            color: p.color
+            weight: isEditing ? 3.5 : (p.category === 'pp' ? 2.6 : 1.8),
             fillColor: p.color,
             fillOpacity: p.opacity ?? 0.25,
             dashArray: p.category === 'pp' || isEditing ? null : '5,4',
         });
 
         layer.on('click', () => {
-            if (isForecastMode && drawMode === 'edit') {
-                editingPolyId = p.id;
-                renderAllPolygons();
-            }
+          if (isForecastMode && drawMode === 'edit') {
+              editingPolyId = p.id;
+              syncInputsFromSelected();
+              renderAllPolygons();
+          }
         });
 
         layer.bindTooltip(
@@ -409,6 +411,20 @@ function setActiveToolButton(mode) {
     renderAllPolygons();
 }
 
+function syncInputsFromSelected() {
+    if (drawMode !== 'edit' || !editingPolyId) return;
+    const poly = polygons.find((p) => p.id === editingPolyId);
+    if (!poly) return;
+
+    const catEl = document.getElementById('fcst-category');
+    const lblEl = document.getElementById('fcst-label');
+    const colEl = document.getElementById('fcst-color');
+
+    if (catEl) catEl.value = poly.category || 'otro';
+    if (lblEl) lblEl.value = poly.label || '';
+    if (colEl) colEl.value = poly.color || '#22c55e';
+}
+
 function renderPolygonListUI() {
     const list = document.getElementById('fcst-poly-list');
     if (!list) return;
@@ -438,8 +454,9 @@ function renderPolygonListUI() {
             renderAllPolygons();
         });
         row.querySelector('.fcst-edit')?.addEventListener('click', () => {
-            editingPolyId = p.id;
-            setActiveToolButton('edit');
+          editingPolyId = p.id;
+          setActiveToolButton('edit');
+          syncInputsFromSelected();
         });
         row.querySelector('.fcst-del')?.addEventListener('click', () => {
             pushHistory();
@@ -513,10 +530,43 @@ export function initForecastDrawing() {
     document.getElementById('fcst-undo')?.addEventListener('click', undo);
     document.getElementById('fcst-redo')?.addEventListener('click', redo);
 
+    // Helper para obtener el polígono en edición
+    const getEditingPoly = () =>
+        drawMode === 'edit' && editingPolyId
+            ? polygons.find((p) => p.id === editingPolyId)
+            : null;
+
     document.getElementById('fcst-category')?.addEventListener('change', (e) => {
         const preset = CATEGORY_PRESETS[e.target.value];
         const colorEl = document.getElementById('fcst-color');
         if (preset && colorEl) colorEl.value = preset.color;
+
+        const poly = getEditingPoly();
+        if (poly) {
+            pushHistory();
+            poly.category = e.target.value;
+            if (preset) poly.color = preset.color;
+            poly.opacity = e.target.value === 'pp' ? 0.35 : 0.22;
+            renderAllPolygons();
+        }
+    });
+
+    document.getElementById('fcst-label')?.addEventListener('input', (e) => {
+        const poly = getEditingPoly();
+        if (poly) {
+            poly.label = e.target.value;
+            renderPolygonsOnly();
+            renderPolygonListUI();
+        }
+    });
+
+    document.getElementById('fcst-color')?.addEventListener('input', (e) => {
+        const poly = getEditingPoly();
+        if (poly) {
+            poly.color = e.target.value;
+            renderPolygonsOnly();
+            renderPolygonListUI();
+        }
     });
 
     document.getElementById('fcst-save')?.addEventListener('click', saveForecastToCloud);
