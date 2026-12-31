@@ -23,7 +23,8 @@ export const LAYER_PANES = {
     glm:      'glmPane',
     states:   'statesPane',
     borders:  'bordersPane',
-    stations: 'stationsPane',    
+    stations: 'stationsPane',
+    forecast: 'forecastPane',
     labels:   'labelsPane',
 };
 

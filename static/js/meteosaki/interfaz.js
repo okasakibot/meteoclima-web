@@ -2,6 +2,7 @@ import {
     state, escalas, latInicio, latFin, lonInicio, lonFin,
     dx, dy, width, height, limitesData
 } from './config.js';
+import { initForecastDrawing } from './pronostico.js';
 import { setStationsVisible, setStationsVariable, setStationsStyle } from './estaciones.js';
 import {
     map, cargarMapaBase, applyLayerStyles,
@@ -153,6 +154,7 @@ const LAYER_LABELS = {
     model:   '🌡️ Variable Modelo',
     roads:   '🛣️ Vías Críticas',
     stations: '📡 Estaciones Met.',
+    forecast: '✏️ Pronóstico',
 };
 
 function renderLayerManager() {
@@ -373,7 +375,7 @@ export function initUI() {
           const el = document.getElementById(id);
           el?.addEventListener(el.type === 'number' ? 'change' : 'input', syncStationStyleUI);
           el?.addEventListener('change', syncStationStyleUI);
-      }        
+      }
         sliderTiempo.addEventListener('input', (e) => {
             detenerReproduccion();
             actualizarTextosFecha(e.target.value);
@@ -692,6 +694,7 @@ export function initUI() {
         setStationsVariable(e.target.value);
     });
 
+    initForecastDrawing();
     // Inicializar Centro de Alertas
-        initAlertsUI();
+    initAlertsUI();
 }

@@ -328,6 +328,10 @@
                     </select>
                 </div>
                 <button id="btn-alerts" class="px-2 py-0.5 bg-red-700 hover:bg-red-600 text-white rounded transition font-bold border border-red-500" title="Alertas de Quebradas y Carreteras">🚨 Alertas</button>
+                <button id="btn-forecast-mode"
+                    class="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition font-bold border border-slate-500">
+                    ✏️ Pronosticar
+                </button>
                 <button id="btn-wind-toggle" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-500 text-white rounded transition font-bold border border-blue-400">🌬️ Viento: ON</button>
                 <button id="btn-cross-section" class="px-2 py-0.5 bg-purple-600 hover:bg-purple-500 text-white rounded transition font-bold border border-purple-400">📐 Corte</button>
                 <button id="btn-config" class="px-2 py-0.5 bg-slate-600 hover:bg-slate-500 text-white rounded transition font-bold border border-slate-400" title="Configuración Visual">⚙️</button>
@@ -499,7 +503,7 @@
                                         Mostrar 0 / calma
                                     </label>
                                 </div>
-                            </div>              
+                            </div>
           </div>
       </div>
   </div>
@@ -549,6 +553,40 @@
           </div>
       </div>
 
+      <div id="fcst-panel" class="hidden fixed top-16 left-3 z-[1200] w-64 bg-slate-900/95 border border-slate-600 rounded-xl shadow-2xl p-3 text-white font-mono text-xs flex flex-col gap-2">
+          <div class="flex items-center justify-between border-b border-slate-700 pb-1.5">
+              <span class="font-bold text-yellow-300">✏️ Modo Pronosticar</span>
+              <button id="fcst-close-panel" class="text-slate-400 hover:text-red-400 font-bold text-base leading-none">&times;</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+              <button id="fcst-mode-points" class="py-1 rounded font-bold bg-yellow-500 text-slate-900 border border-slate-600">• Puntos</button>
+              <button id="fcst-mode-freehand" class="py-1 rounded font-bold bg-slate-800 text-slate-200 border border-slate-600">〰 Mano alzada</button>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+              <select id="fcst-category" class="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
+                  <option value="conv_q">Convergencia Hum. (Bajos)</option>
+                  <option value="hum">Humedad Disponible (Medios)</option>
+                  <option value="div">Divergencia (Altos)</option>
+                  <option value="pp">Pronóstico Precipitación</option>
+                  <option value="otro">Otro patrón</option>
+              </select>
+              <div class="flex gap-1.5">
+                  <input id="fcst-label" type="text" placeholder="Etiqueta opcional" class="flex-1 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-[11px] outline-none">
+                  <input id="fcst-color" type="color" value="#22c55e" class="w-8 h-7 bg-transparent border-0 cursor-pointer">
+              </div>
+          </div>
+
+          <div id="fcst-poly-list" class="max-h-40 overflow-y-auto flex flex-col gap-1 border-t border-b border-slate-700 py-1.5"></div>
+
+          <div class="flex gap-1.5">
+              <button id="fcst-save" class="flex-1 py-1 bg-emerald-600 hover:bg-emerald-500 rounded font-bold">💾 Guardar</button>
+              <button id="fcst-clear" class="px-2.5 py-1 bg-red-700 hover:bg-red-600 rounded font-bold">🗑️</button>
+          </div>
+          <div id="fcst-status" class="text-[10px] text-slate-400 text-center"></div>
+      </div>
+      
     <!-- Script de Lógica Principal Local -->
     <script type="module" src="../static/js/meteosaki/main.js"></script>
 </body>
