@@ -181,7 +181,7 @@ function renderPolygonsOnly() {
         const layer = L.polygon(p.latlngs, {
             pane: 'forecastPane',
             //color: isEditing ? '#facc15' : p.color,
-            color: p.color
+            color: p.color,
             weight: isEditing ? 3.5 : (p.category === 'pp' ? 2.6 : 1.8),
             fillColor: p.color,
             fillOpacity: p.opacity ?? 0.25,
