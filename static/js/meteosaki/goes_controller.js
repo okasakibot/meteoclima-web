@@ -28,10 +28,20 @@ let basinsLayer = null;
 // ==========================================
 // 1. CAPAS LEAFLET (SATÉLITE Y RAYOS GLM)
 // ==========================================
+// Arriba en goes_controller.js agrega este import si no lo tienes:
+import { actualizarTextosFecha } from './interfaz.js';
+
 export async function reloadGoesSilently() {
+    // 1. Recordar qué hora exacta estaba viendo el usuario (para no saltarlo)
+    const slider = document.getElementById('time-slider');
+    const prevIdx = slider ? Number(slider.value) : 0;
+    const prevTKey = state.syncedFrames?.[prevIdx]?.tKey || null;
+    const estabaEnUltimo = slider && prevIdx === Number(slider.max);
+
     clearGoesCache();
     lastSaSlice = null;
     lastPeruSlice = null;
+
     try {
         saZarr = await openZarrMeta(GOES_PATHS.ZARR_SA, "sa8km");
         state.goesTimeKeys = saZarr.timeKeys;
@@ -41,15 +51,34 @@ export async function reloadGoesSilently() {
             peruZarr = null;
         }
         glmData = await loadGlmJson(GOES_PATHS.GLM_JSON);
-        buildSyncedFrames();
+        const nuevosFrames = buildSyncedFrames();
 
-        if (state.goesVar !== 'none') {
-            const slider = document.getElementById('time-slider');
-            if (slider && state.syncedFrames.length > 0) {
-                slider.max = String(state.syncedFrames.length - 1);
-                const idx = Math.min(Number(slider.value), state.syncedFrames.length - 1);
-                slider.value = String(idx);
-                await renderGoesFrame(idx, false);
+        if (state.goesVar !== 'none' && slider && nuevosFrames.length > 0) {
+            const oldMax = Number(slider.max);
+            const newMax = nuevosFrames.length - 1;
+            slider.max = String(newMax);
+
+            // 2. Reubicar el slider en la MISMA hora que estaba viendo el usuario
+            let targetIdx = prevTKey
+                ? nuevosFrames.findIndex((f) => f.tKey === prevTKey)
+                : -1;
+
+            if (targetIdx === -1) {
+                // Si la hora vieja salió de la ventana de 12h, ir al primer frame válido
+                targetIdx = estabaEnUltimo ? newMax : 0;
+            }
+
+            slider.value = String(targetIdx);
+            actualizarTextosFecha(targetIdx);
+            await renderGoesFrame(targetIdx, false);
+
+            // 3. Avisar sutilmente si aparecieron frames nuevos a la derecha
+            if (newMax > oldMax || (prevTKey && targetIdx < newMax && estabaEnUltimo)) {
+                const btnNext = document.getElementById('btn-time-next');
+                if (btnNext) {
+                    btnNext.classList.add('text-emerald-400', 'animate-pulse');
+                    btnNext.title = '¡Nuevos cuadros GOES disponibles!';
+                }
             }
         }
     } catch (err) {

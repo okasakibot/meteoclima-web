@@ -322,9 +322,15 @@ export function initUI() {
         document.getElementById('btn-time-prev')?.addEventListener('click', () => {
             if (sliderTiempo.value > 0) { sliderTiempo.value--; sliderTiempo.dispatchEvent(new Event('input')); sliderTiempo.dispatchEvent(new Event('change')); }
         });
-        document.getElementById('btn-time-next')?.addEventListener('click', () => {
-            if (parseInt(sliderTiempo.value) < parseInt(sliderTiempo.max)) { sliderTiempo.value++; sliderTiempo.dispatchEvent(new Event('input')); sliderTiempo.dispatchEvent(new Event('change')); }
-        });
+        document.getElementById('btn-time-next')?.addEventListener('click', (e) => {
+                    e.currentTarget.classList.remove('text-emerald-400', 'animate-pulse');
+                    e.currentTarget.title = '';
+                    if (parseInt(sliderTiempo.value) < parseInt(sliderTiempo.max)) {
+                        sliderTiempo.value++;
+                        sliderTiempo.dispatchEvent(new Event('input'));
+                        sliderTiempo.dispatchEvent(new Event('change'));
+                    }
+                });
         // Arrastrar el slider mueve el mapa en vivo; si faltan datos, espera a que el dedo se detenga
         let esperaArrastre = null;
         let ultimoPedido = null;
