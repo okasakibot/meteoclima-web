@@ -25,7 +25,10 @@ class EncryptedFetchStore {
 
   async get(key) {
     const cleanKey = String(key).replace(/^\/+/, "");
-    const res = await fetch(`${this.baseUrl}/${cleanKey}`);
+    const bust = cleanKey.endsWith("zarr.json") ? `?t=${Date.now()}` : "";
+    const res = await fetch(`${this.baseUrl}/${cleanKey}${bust}`, {
+      cache: cleanKey.endsWith("zarr.json") ? "no-store" : "default",
+    });
     if (res.status === 404) return undefined;
     if (!res.ok) throw new Error(`HTTP ${res.status} en ${cleanKey}`);
     const buf = await res.arrayBuffer();
