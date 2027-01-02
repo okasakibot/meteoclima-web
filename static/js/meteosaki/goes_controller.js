@@ -8,10 +8,13 @@ import {
     recorteEnMemoria,
     prefetchFrames,
     clearGoesCache,
+    bumpGoesCacheToken,
 } from './goes_datos.js';
 import { SatelliteRenderer } from './goes_render.js';
 import { createRiversLayer, loadRiversGeoJson, getAcColor } from './rios.js';
+import { actualizarTextosFecha } from './interfaz.js';
 
+let reloadRetryTimer = null;
 let goesRenderer = null;
 let lightningLayer = null;
 let saZarr = null;
@@ -21,7 +24,6 @@ let lastSaSlice = null;
 let lastPeruSlice = null;
 let goesRenderToken = 0;
 let isGoesInitialized = false;
-
 let riversLayer = null;
 let basinsLayer = null;
 
@@ -29,18 +31,7 @@ let basinsLayer = null;
 // 1. CAPAS LEAFLET (SATÉLITE Y RAYOS GLM)
 // ==========================================
 // Arriba en goes_controller.js agrega este import si no lo tienes:
-import { actualizarTextosFecha } from './interfaz.js';
-import {
-    openZarrMeta,
-    loadGlmJson,
-    getViewportSlice,
-    recorteEnMemoria,
-    prefetchFrames,
-    clearGoesCache,
-    bumpGoesCacheToken,
-} from './goes_datos.js';
 
-let reloadRetryTimer = null;
 
 export async function reloadGoesSilently(attempt = 1) {
     clearTimeout(reloadRetryTimer);
