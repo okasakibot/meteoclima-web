@@ -17,6 +17,11 @@ async function decryptBuffer(buffer, key) {
   return new Uint8Array(await descifrar(buffer, key));
 }
 
+let cacheBustToken = Date.now();
+export function bumpGoesCacheToken() {
+  cacheBustToken = Date.now();
+}
+
 class EncryptedFetchStore {
   constructor(baseUrl, getKey) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
@@ -25,9 +30,8 @@ class EncryptedFetchStore {
 
   async get(key) {
     const cleanKey = String(key).replace(/^\/+/, "");
-    const bust = cleanKey.endsWith("zarr.json") ? `?t=${Date.now()}` : "";
-    const res = await fetch(`${this.baseUrl}/${cleanKey}${bust}`, {
-      cache: cleanKey.endsWith("zarr.json") ? "no-store" : "default",
+    const res = await fetch(`${this.baseUrl}/${cleanKey}?v=${cacheBustToken}`, {
+      cache: "no-store",
     });
     if (res.status === 404) return undefined;
     if (!res.ok) throw new Error(`HTTP ${res.status} en ${cleanKey}`);

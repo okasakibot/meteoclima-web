@@ -30,15 +30,28 @@ let basinsLayer = null;
 // ==========================================
 // Arriba en goes_controller.js agrega este import si no lo tienes:
 import { actualizarTextosFecha } from './interfaz.js';
+import {
+    openZarrMeta,
+    loadGlmJson,
+    getViewportSlice,
+    recorteEnMemoria,
+    prefetchFrames,
+    clearGoesCache,
+    bumpGoesCacheToken,
+} from './goes_datos.js';
 
-export async function reloadGoesSilently() {
-    // 1. Recordar qué hora exacta estaba viendo el usuario (para no saltarlo)
+let reloadRetryTimer = null;
+
+export async function reloadGoesSilently(attempt = 1) {
+    clearTimeout(reloadRetryTimer);
+
     const slider = document.getElementById('time-slider');
     const prevIdx = slider ? Number(slider.value) : 0;
     const prevTKey = state.syncedFrames?.[prevIdx]?.tKey || null;
     const estabaEnUltimo = slider && prevIdx === Number(slider.max);
 
     clearGoesCache();
+    bumpGoesCacheToken();
     lastSaSlice = null;
     lastPeruSlice = null;
 
@@ -58,13 +71,11 @@ export async function reloadGoesSilently() {
             const newMax = nuevosFrames.length - 1;
             slider.max = String(newMax);
 
-            // 2. Reubicar el slider en la MISMA hora que estaba viendo el usuario
             let targetIdx = prevTKey
                 ? nuevosFrames.findIndex((f) => f.tKey === prevTKey)
                 : -1;
 
             if (targetIdx === -1) {
-                // Si la hora vieja salió de la ventana de 12h, ir al primer frame válido
                 targetIdx = estabaEnUltimo ? newMax : 0;
             }
 
@@ -72,7 +83,6 @@ export async function reloadGoesSilently() {
             actualizarTextosFecha(targetIdx);
             await renderGoesFrame(targetIdx, false);
 
-            // 3. Avisar sutilmente si aparecieron frames nuevos a la derecha
             if (newMax > oldMax || (prevTKey && targetIdx < newMax && estabaEnUltimo)) {
                 const btnNext = document.getElementById('btn-time-next');
                 if (btnNext) {
@@ -82,6 +92,11 @@ export async function reloadGoesSilently() {
             }
         }
     } catch (err) {
+        if (err.name === 'OperationError' && attempt <= 6) {
+            console.warn(`⏳ CDN de GitHub aún propagando GOES (intento ${attempt}/6). Reintentando en 20s...`);
+            reloadRetryTimer = setTimeout(() => reloadGoesSilently(attempt + 1), 20000);
+            return;
+        }
         console.warn("Recarga silenciosa de GOES falló:", err);
     }
 }
